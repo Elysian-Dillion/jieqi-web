@@ -90,9 +90,9 @@ dialog h3{font-size:16px;margin:19px 0 6px;color:var(--gold)}
 dialog p{margin:9px 0 12px;color:#c6d8ce;font-size:14px;line-height:1.8}
 dialog .primary{width:100%;margin-top:16px}
 #colors button{height:42px}
-.practice{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:14px}
+.practice{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);align-items:center;gap:4px;font-size:14px}
 .controls .practice{margin:-8px 0 10px}
-.practice label{display:flex;align-items:center;gap:7px;cursor:pointer;min-height:36px;color:#d8e1d5}
+.practice label{display:flex;flex-direction:column;align-items:center;gap:4px;padding:5px 0;cursor:pointer;color:#d8e1d5;white-space:nowrap}
 .practice input{appearance:none;width:32px;height:19px;border-radius:20px;background:#102c29;box-shadow:inset 0 0 0 1px #abc9b95e;margin:0;cursor:pointer}
 .practice input:before{content:"";display:block;background:#adc4b8;width:13px;height:13px;margin:3px;border-radius:50%}
 .practice input:checked{background:#ebc98f}
@@ -1743,6 +1743,7 @@ obstacle to adoption, that text has been removed.
       </div></div>
       <div class="practice" role="group" aria-label="自由练习">
         <label><input type="checkbox" id="reveal">自选揭子</label>
+        <label><input type="checkbox" id="aiReveal">指定 AI 揭子</label>
         <label><input type="checkbox" id="loss">指定被吃暗子</label>
       </div>
       <div class="actions"><button id="new" class="primary"><svg><use href="#restart"/></svg>新对局</button><button id="undo"><svg><use href="#back"/></svg>悔棋</button></div><div class="engineLine"><span>jqe · it014</span><span id="stats">本机运算</span><i hidden id="progress"></i></div>
@@ -1763,9 +1764,10 @@ obstacle to adoption, that text has been removed.
   <h3>自由练习</h3>
   <div class="practice">
     <label><input type="checkbox" id="newReveal">自选揭子</label>
+    <label><input type="checkbox" id="newAiReveal">指定 AI 揭子</label>
     <label><input type="checkbox" id="newLoss">指定被吃暗子</label>
   </div>
-  <p>开启后可查看己方剩余暗子的数量。两项都关闭时，按随机洗牌结果对弈。</p>
+  <p>选子时会显示对应一方的暗子余量。全部关闭时，按随机洗牌结果对弈。</p>
   <button class="primary" id="start">开始对弈</button>
 </dialog>
 <dialog id="picker" aria-labelledby="pickTitle" aria-describedby="pickHint">
@@ -1788,7 +1790,8 @@ obstacle to adoption, that text has been removed.
   <p>明士可在全盘斜走一格，明象可过河，仍须留意象眼。其他明子遵循中国象棋走法。只有吃子方知道吃掉的暗子是什么，被吃方的记录显示「？」。</p>
   <h3>自由练习</h3>
   <p>开启「自选揭子」，走自己的暗子时可决定揭出什么。开启「指定被吃暗子」，AI 选定走法后，你可决定它吃掉了你的哪枚暗子。指定的结果会记入棋谱，选择「本次随机」则按原洗牌结果处理。</p>
-  <p>选子时会显示己方剩余暗子的实际数量，可能据此推断此前被吃的暗子。两项共用这批棋子，悔棋会退回相应的棋子。开关可随时调整，只影响之后的走法。</p>
+  <p>开启「指定 AI 揭子」，AI 选定暗子的走法后，由你决定它翻出什么。若这步还需指定被吃暗子，先选 AI 的棋子，再选你的棋子。两次都能单独选「本次随机」。</p>
+  <p>双方的暗子分开计数。选子时可查看对应一方的实际余量，可能据此推断此前被吃的暗子。悔棋会恢复余量。调整开关只影响之后的走法。</p>
   <h3>胜负与和棋</h3>
   <p>将帅不得照面，受将必须应将。将死或困毙对方即获胜。本版同一局面含行棋方出现三次，或连续 80 步（40 回合）未吃子，判和。未单独判罚长将、长捉。</p>
   <h3>人机练习</h3>
@@ -1980,52 +1983,65 @@ function deal(random=Math.random){
   return {b,secret,turn:1,log:[],keys:[key(b,1)],quiet:0,end:null};
 }
 // A practice choice exchanges identities only between still-covered friendly pieces.
-function choiceSlot(g,human,{f,t}){
-  const i=g.turn===human?f:t;
-  return dark(g.b[i])&&g.b[i]*human>0?i:-1;
+function choiceSlot(g,side,{f,t}){
+  const i=g.turn===side?f:t;
+  return dark(g.b[i])&&g.b[i]*side>0?i:-1;
 }
-function remaining(g,human){
+function promptFor(g,human,move,prefs){
+  if(g.turn===human)return prefs.reveal&&choiceSlot(g,human,move)>=0?'reveal':null;
+  if(prefs.aiReveal&&dark(g.b[move.f])&&move.aiKind===undefined)return 'aiReveal';
+  return prefs.loss&&choiceSlot(g,human,move)>=0?'loss':null;
+}
+function remaining(g,side){
   const byType=Array.from({length:8},()=>[]);
-  g.b.forEach((v,i)=>{if(dark(v)&&v*human>0)byType[role(g.secret[i])].push(i)});
+  g.b.forEach((v,i)=>{if(dark(v)&&v*side>0)byType[role(g.secret[i])].push(i)});
   return byType;
 }
 function exchange(secret,{slot,donor}){
   [secret[slot],secret[donor]]=[secret[donor],secret[slot]];
 }
-function play(g,{f,t},human=0,kind=0,donor=null){
+function planPick(g,side,move,kind,donor){
+  const slot=choiceSlot(g,side,move);
+  if(slot<0||!Number.isInteger(kind)||kind<R||kind>P)return null;
+  const pool=remaining(g,side)[kind];
+  if(!pool.length)return null;
+  // Replay uses the same donor to preserve the exact deal across undo and reload.
+  donor??=pool.includes(slot)?slot:pool[Math.floor(Math.random()*pool.length)];
+  return pool.includes(donor)?{slot,donor,kind}:null;
+}
+function play(g,{f,t},human=0,{kind,donor,aiKind,aiDonor}={}){
   const {b,turn:s}=g;
   if(g.end||!moves(b,s).some(m=>m.f===f&&m.t===t))return false;
-  let pick;
-  if(kind){
-    const slot=choiceSlot(g,human,{f,t});
-    if(slot<0||!Number.isInteger(kind)||kind<R||kind>P)return false;
-    const pool=remaining(g,human)[kind];
-    if(!pool.length)return false;
-    // Replay uses the same donor to preserve the exact deal across undo and reload.
-    donor??=pool.includes(slot)?slot:pool[Math.floor(Math.random()*pool.length)];
-    if(!pool.includes(donor))return false;
-    pick={slot,donor,kind};
-    exchange(g.secret,pick);
-  }
+  // Validate both sides before changing either deal. An AI reveal is never a human capture.
+  const pick=kind&&planPick(g,human,{f,t},kind,donor);
+  const aiPick=aiKind&&s===-human&&planPick(g,-human,{f,t},aiKind,aiDonor);
+  if((kind&&!pick)||(aiKind&&!aiPick))return false;
+  if(pick)exchange(g.secret,pick);
+  if(aiPick)exchange(g.secret,aiPick);
   const from=b[f],to=b[t],reveal=dark(from)?g.secret[f]:from;
   b[t]=reveal;b[f]=0;
   g.log.push({s,f,t,from,to,reveal,taken:dark(to)?g.secret[t]:to,quiet:g.quiet,check:check(b,-s)});
   if(pick)g.log.at(-1).pick=pick;
+  if(aiPick)g.log.at(-1).aiPick=aiPick;
   g.turn=-s;g.keys.push(key(b,g.turn));g.quiet=to?0:g.quiet+1;
   g.end=verdict(b,g.turn,g.keys,g.quiet);
   return true;
+}
+function reversePicks(secret,{pick,aiPick}){
+  if(aiPick)exchange(secret,aiPick);
+  if(pick)exchange(secret,pick);
 }
 function undo(g,human){
   if(!g.log.some(m=>m.s===human))return;
   do{
     const m=g.log.pop();
-    if(m.pick)exchange(g.secret,m.pick);
+    reversePicks(g.secret,m);
     g.b[m.f]=m.from;g.b[m.t]=m.to;g.turn=m.s;g.quiet=m.quiet;g.keys.pop();
     g.end=null;
   }while(g.turn!==human);
 }
 function historyFor(g,who){
-  return g.log.map(({pick,...m})=>({...m,taken:dark(m.to)&&m.s!==who?null:m.taken}));
+  return g.log.map(({pick,aiPick,...m})=>({...m,taken:dark(m.to)&&m.s!==who?null:m.taken}));
 }
 function observe(g,who){
   const pools={1:stock(),'-1':stock()};
@@ -2038,8 +2054,9 @@ function observe(g,who){
 }
 function saved(g,human,level,practice,waiting){
   const secret=g.secret.slice();
-  for(let i=g.log.length-1;i>=0;i--)if(g.log[i].pick)exchange(secret,g.log[i].pick);
-  const steps=g.log.map(({f,t,pick})=>pick?{f,t,kind:pick.kind,donor:pick.donor}:{f,t});
+  for(let i=g.log.length-1;i>=0;i--)reversePicks(secret,g.log[i]);
+  const steps=g.log.map(({f,t,pick,aiPick})=>({f,t,kind:pick?.kind,donor:pick?.donor,
+    aiKind:aiPick?.kind,aiDonor:aiPick?.donor}));
   return JSON.stringify({secret,human,level,steps,practice,waiting});
 }
 function restore(data){
@@ -2055,11 +2072,15 @@ function restore(data){
     });
   }
   g.secret=secret;
-  for(const m of steps)if(!play(g,m,human,m.kind,m.donor))throw Error('棋谱无效');
-  const prefs={reveal:practice?.reveal===true,loss:practice?.loss===true};
-  const move=waiting&&!g.end&&prefs[g.turn===human?'reveal':'loss']&&choiceSlot(g,human,waiting)>=0
-    &&moves(g.b,g.turn).find(m=>m.f===waiting.f&&m.t===waiting.t);
-  return {g,human,level,practice:prefs,waiting:move||null};
+  for(const m of steps)if(!play(g,m,human,m))throw Error('棋谱无效');
+  const prefs={reveal:practice?.reveal===true,loss:practice?.loss===true,aiReveal:practice?.aiReveal===true};
+  const move=waiting&&!g.end&&moves(g.b,g.turn).find(m=>m.f===waiting.f&&m.t===waiting.t);
+  if(move&&promptFor(g,human,move,prefs)==='aiReveal'&&prefs.loss&&choiceSlot(g,human,move)>=0){
+    // Zero is an explicit random choice. Missing means the first prompt is still pending.
+    const k=waiting.aiKind;
+    if(k===0||(Number.isInteger(k)&&remaining(g,-human)[k]?.length))move.aiKind=k;
+  }
+  return {g,human,level,practice:prefs,waiting:move&&promptFor(g,human,move,prefs)?move:null};
 }
 
 const $=id=>document.getElementById(id);
@@ -2071,7 +2092,7 @@ const icon=id=>'<svg aria-hidden="true"><use href="#'+id+'"/></svg>';
 const storage='jieqi.wasm.it014.v1';
 let g,human=1,level=1,selected=-1,options=[],sound=true,ctx=null,pending=null,timer=null,serial=0,preferred=1;
 let persist=true;
-let practice={reveal:false,loss:false},waiting=null;
+let practice={reveal:false,loss:false,aiReveal:false},waiting=null;
 try{
   const data=localStorage.getItem(storage);
   if(data)({g,human,level,practice,waiting}=restore(data));
@@ -2159,10 +2180,11 @@ function render(){
   }else if(!my)hint='红方先行，棋盘已转到你的视角。';
   $('tip').textContent=hint;
   $('resumePick').hidden=!waiting||my;
-  $('loss').disabled=!!waiting&&!my;
+  $('aiReveal').disabled=$('loss').disabled=!!waiting&&!my;
   if(waiting){
+    $('resumePick').textContent=promptFor(g,human,waiting,practice)==='aiReveal'?'指定 AI 揭子':'指定被吃暗子';
     $('turn').textContent=my?'请选择揭子':'等待选子';
-    $('tip').textContent=coord(waiting.f)+' → '+coord(waiting.t)+(my?' · 等待选子':' · 点方框内的暗子继续选子。');
+    $('tip').textContent=coord(waiting.f)+' → '+coord(waiting.t)+(my?' · 等待选子':' · 点方框内的落点继续选子。');
   }
   $('undo').disabled=!history.some(m=>m.s===human);
   $('mine').innerHTML=captures(history,human);$('theirs').innerHTML=captures(history,-human);
@@ -2199,31 +2221,47 @@ function select(i){
 }
 function commit(move){
   if(waiting)return;
-  if(practice[g.turn===human?'reveal':'loss']&&choiceSlot(g,human,move)>=0){
+  if(promptFor(g,human,move,practice)){
     waiting={f:move.f,t:move.t};
     refresh();
     return;
   }
-  finishMove(move,0);
+  finishMove(move);
+}
+function choosePiece(kind){
+  if(!waiting)return;
+  if(promptFor(g,human,waiting,practice)==='aiReveal'){
+    waiting.aiKind=kind;
+    if(promptFor(g,human,waiting,practice)==='loss'){
+      $('picker').close();
+      save();render();showPicker();
+      return;
+    }
+    finishMove(waiting);
+  }else finishMove(waiting,kind);
 }
 function finishMove(move,kind){
-  if(!play(g,move,human,kind))return;
+  if(!play(g,move,human,{kind,aiKind:move.aiKind}))return;
   waiting=null;
   if($('picker').open)$('picker').close();
   tap(!!g.log.at(-1).to);refresh();
 }
 function showPicker(){
   if(!waiting||document.querySelector('dialog[open]'))return;
-  const {f,t}=waiting,my=g.turn===human,slot=my?f:t;
-  const pool=remaining(g,human);
-  $('pickTitle').textContent=my?'这一步揭出什么？':'AI 吃掉了你的哪枚暗子？';
-  $('pickHint').textContent=(my?'你走 ':'AI 已选定 ')+coord(f)+' → '+coord(t)+' · '+color(human)+'方'+titleOf(g.b[slot])+'位暗子';
+  const {f,t,aiKind}=waiting,my=g.turn===human;
+  const prompt=promptFor(g,human,waiting,practice);
+  const side=prompt==='aiReveal'?-human:human,slot=prompt==='loss'?t:f;
+  const pool=remaining(g,side);
+  $('pickTitle').textContent={reveal:'这一步揭出什么？',aiReveal:'AI 这一步揭出什么？',loss:'AI 吃掉了你的哪枚暗子？'}[prompt];
+  let hint=(my?'你走 ':'AI 已选定 ')+coord(f)+' → '+coord(t)+' · '+color(side)+'方'+titleOf(g.b[slot])+'位暗子';
+  if(aiKind!==undefined)hint+=' · AI 揭子已选'+(aiKind?titleOf(-human*aiKind):'随机');
+  $('pickHint').textContent=hint;
   $('pieces').replaceChildren();
   for(const kind of [R,N,C,A,E,P]){
     const n=pool[kind].length,btn=document.createElement('button');
     btn.dataset.kind=kind;btn.disabled=!n;
-    btn.innerHTML='<span class="piece up '+(human>0?'red':'black')+'">'+titleOf(human*kind)+'</span><small>'+(n?'剩 '+n+' 枚':'已用完')+'</small>';
-    btn.onclick=()=>finishMove(waiting,kind);
+    btn.innerHTML='<span class="piece up '+(side>0?'red':'black')+'">'+titleOf(side*kind)+'</span><small>'+(n?'剩 '+n+' 枚':'已用完')+'</small>';
+    btn.onclick=()=>choosePiece(kind);
     $('pieces').append(btn);
   }
   $('backMove').hidden=!my;
@@ -2239,14 +2277,14 @@ $('backMove').onclick=()=>{
   if(!waiting||g.turn!==human)return;
   selected=waiting.f;waiting=null;$('picker').close();save();render();
 };
-$('randomPick').onclick=()=>finishMove(waiting,0);
+$('randomPick').onclick=()=>choosePiece(0);
 $('picker').oncancel=e=>{e.preventDefault();if(g.turn===human)$('backMove').click()};
 for(const id of ['rules','setup'])$(id).addEventListener('close',showPicker);
 function syncPractice(){
-  for(const key of ['reveal','loss'])$(key).checked=practice[key];
+  for(const key of Object.keys(practice))$(key).checked=practice[key];
 }
 syncPractice();
-for(const key of ['reveal','loss'])$(key).onchange=()=>{
+for(const key of Object.keys(practice))$(key).onchange=()=>{
   practice[key]=$(key).checked;save();render();
 };
 function cancel(){
@@ -2319,11 +2357,12 @@ function setColor(s){
 [...$('colors').children].forEach((el,i)=>el.onclick=()=>setColor(i?-1:1));
 $('new').onclick=()=>{
   $('newReveal').checked=practice.reveal;$('newLoss').checked=practice.loss;
+  $('newAiReveal').checked=practice.aiReveal;
   setColor(human);$('warning').textContent=g.log.length&&!g.end?'开始后将替换当前对局，重新洗牌。':'选择执子颜色，每局独立洗牌。';
   $('setup').showModal();
 };
 $('start').onclick=()=>{
-  practice={reveal:$('newReveal').checked,loss:$('newLoss').checked};syncPractice();
+  practice={reveal:$('newReveal').checked,loss:$('newLoss').checked,aiReveal:$('newAiReveal').checked};syncPractice();
   unlock();human=preferred;waiting=null;g=deal();$('setup').close();refresh();
 };
 $('undo').onclick=()=>{waiting=null;undo(g,human);refresh()};
