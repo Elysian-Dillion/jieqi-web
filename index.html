@@ -90,6 +90,30 @@ dialog h3{font-size:16px;margin:19px 0 6px;color:var(--gold)}
 dialog p{margin:9px 0 12px;color:#c6d8ce;font-size:14px;line-height:1.8}
 dialog .primary{width:100%;margin-top:16px}
 #colors button{height:42px}
+.practice{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:14px}
+.controls .practice{margin:-8px 0 10px}
+.practice label{display:flex;align-items:center;gap:7px;cursor:pointer;min-height:36px;color:#d8e1d5}
+.practice input{appearance:none;width:32px;height:19px;border-radius:20px;background:#102c29;box-shadow:inset 0 0 0 1px #abc9b95e;margin:0;cursor:pointer}
+.practice input:before{content:"";display:block;background:#adc4b8;width:13px;height:13px;margin:3px;border-radius:50%}
+.practice input:checked{background:#ebc98f}
+.practice input:checked:before{transform:translateX(13px);background:#21453c}
+.practice input:focus-visible{outline:2px solid #ffe7b9;outline-offset:2px}
+.practice label:has(:checked){color:#ffdfaa}
+#pieces{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+#pieces button{padding:12px 0 9px;border:1px solid #d2e1c330;flex-direction:column;background:#102c2977;container-type:inline-size}
+#pieces button:enabled:hover{border-color:#ddbc81;background:#31564b}
+#pieces .piece{width:min(70cqw,60px);font-size:min(46cqw,39px)}
+#pieces small{font-size:13px;color:#e2e7d9}
+.pickActions{display:flex;gap:10px;margin-top:16px}
+.pickActions button{height:42px;flex:1;border:1px solid #d2e1c351}
+#randomPick{color:#ffdfaa}
+#resumePick{display:flex;width:100%;grid-column:1/-1;min-height:38px;color:#ffdfaa;border:1px solid #ebc98f99;margin:4px 0}
+[hidden]{display:none!important}
+.cell.pickFrom .piece{outline:.54cqw solid #067563;outline-offset:.16cqw}
+.cell.pickTo{cursor:pointer;border-radius:15%;box-shadow:inset 0 0 0 .6cqw #a02b17,0 0 0 .2cqw #fff0b6}
+@media(max-width:830px),(max-height:580px){.controls .practice{margin:0}.practice{font-size:13px}}
+@media(max-width:370px),(max-height:490px){#picker,#setup{padding:16px}.practice label{gap:5px}.practice{font-size:13px}#pickTitle{font-size:18px}}
+@media(max-height:490px) and (min-width:550px){#picker{width:min(92vw,650px)}#pieces{grid-template-columns:repeat(6,1fr)}}
 @media(min-width:831px) and (max-height:800px){
 :root{--bw:min(59vw,calc((100svh - 103px)*.902),660px)}
 header{height:72px}.records,.controls{padding:17px 21px}.level{margin:8px 0 14px}.status{margin:8px 0 3px}
@@ -1713,9 +1737,14 @@ obstacle to adoption, that text has been removed.
       <div class="meta"><span id="round"></span><span id="side"></span></div>
       <div class="status" aria-live="polite"><i id="dot"></i><h2 id="turn"></h2></div>
       <div id="tip"></div><button id="retry" hidden>重新计算</button>
+      <button id="resumePick" hidden>指定被吃暗子</button>
       <div class="level"><label>每步用时</label><div class="segments" id="levels" aria-label="每步用时">
         <button>0.5 秒</button><button>2 秒</button><button>6 秒</button>
       </div></div>
+      <div class="practice" role="group" aria-label="自由练习">
+        <label><input type="checkbox" id="reveal">自选揭子</label>
+        <label><input type="checkbox" id="loss">指定被吃暗子</label>
+      </div>
       <div class="actions"><button id="new" class="primary"><svg><use href="#restart"/></svg>新对局</button><button id="undo"><svg><use href="#back"/></svg>悔棋</button></div><div class="engineLine"><span>jqe · it014</span><span id="stats">本机运算</span><i hidden id="progress"></i></div>
     </div>
     <div class="records">
@@ -1731,7 +1760,23 @@ obstacle to adoption, that text has been removed.
   <h2>新对局</h2>
   <p id="warning"></p>
   <div class="segments" id="colors"><button>执红 · 先手</button><button>执黑 · 后手</button></div>
+  <h3>自由练习</h3>
+  <div class="practice">
+    <label><input type="checkbox" id="newReveal">自选揭子</label>
+    <label><input type="checkbox" id="newLoss">指定被吃暗子</label>
+  </div>
+  <p>开启后可查看己方剩余暗子的数量。两项都关闭时，按随机洗牌结果对弈。</p>
   <button class="primary" id="start">开始对弈</button>
+</dialog>
+<dialog id="picker" aria-labelledby="pickTitle" aria-describedby="pickHint">
+  <h2 id="pickTitle"></h2>
+  <p id="pickHint"></p>
+  <div id="pieces"></div>
+  <div class="pickActions">
+    <button id="backMove">重选走法</button>
+    <button id="peek">查看棋盘</button>
+    <button id="randomPick">本次随机</button>
+  </div>
 </dialog>
 <dialog id="rules">
   <button class="close" aria-label="关闭"><svg><use href="#close"/></svg></button>
@@ -1741,6 +1786,9 @@ obstacle to adoption, that text has been removed.
   <p>暗子第一步按所在位置走，落子后自动翻明。比如炮位暗子可以隔一子吃子，若揭出马，下一步就走日。暗子也按原位棋种构成威胁。</p>
   <h3>士象过河，暗吃保密</h3>
   <p>明士可在全盘斜走一格，明象可过河，仍须留意象眼。其他明子遵循中国象棋走法。只有吃子方知道吃掉的暗子是什么，被吃方的记录显示「？」。</p>
+  <h3>自由练习</h3>
+  <p>开启「自选揭子」，走自己的暗子时可决定揭出什么。开启「指定被吃暗子」，AI 选定走法后，你可决定它吃掉了你的哪枚暗子。指定的结果会记入棋谱，选择「本次随机」则按原洗牌结果处理。</p>
+  <p>选子时会显示己方剩余暗子的实际数量，可能据此推断此前被吃的暗子。两项共用这批棋子，悔棋会退回相应的棋子。开关可随时调整，只影响之后的走法。</p>
   <h3>胜负与和棋</h3>
   <p>将帅不得照面，受将必须应将。将死或困毙对方即获胜。本版同一局面含行棋方出现三次，或连续 80 步（40 回合）未吃子，判和。未单独判罚长将、长捉。</p>
   <h3>人机练习</h3>
@@ -1931,12 +1979,38 @@ function deal(random=Math.random){
   }
   return {b,secret,turn:1,log:[],keys:[key(b,1)],quiet:0,end:null};
 }
-function play(g,{f,t}){
+// A practice choice exchanges identities only between still-covered friendly pieces.
+function choiceSlot(g,human,{f,t}){
+  const i=g.turn===human?f:t;
+  return dark(g.b[i])&&g.b[i]*human>0?i:-1;
+}
+function remaining(g,human){
+  const byType=Array.from({length:8},()=>[]);
+  g.b.forEach((v,i)=>{if(dark(v)&&v*human>0)byType[role(g.secret[i])].push(i)});
+  return byType;
+}
+function exchange(secret,{slot,donor}){
+  [secret[slot],secret[donor]]=[secret[donor],secret[slot]];
+}
+function play(g,{f,t},human=0,kind=0,donor=null){
   const {b,turn:s}=g;
   if(g.end||!moves(b,s).some(m=>m.f===f&&m.t===t))return false;
+  let pick;
+  if(kind){
+    const slot=choiceSlot(g,human,{f,t});
+    if(slot<0||!Number.isInteger(kind)||kind<R||kind>P)return false;
+    const pool=remaining(g,human)[kind];
+    if(!pool.length)return false;
+    // Replay uses the same donor to preserve the exact deal across undo and reload.
+    donor??=pool.includes(slot)?slot:pool[Math.floor(Math.random()*pool.length)];
+    if(!pool.includes(donor))return false;
+    pick={slot,donor,kind};
+    exchange(g.secret,pick);
+  }
   const from=b[f],to=b[t],reveal=dark(from)?g.secret[f]:from;
   b[t]=reveal;b[f]=0;
   g.log.push({s,f,t,from,to,reveal,taken:dark(to)?g.secret[t]:to,quiet:g.quiet,check:check(b,-s)});
+  if(pick)g.log.at(-1).pick=pick;
   g.turn=-s;g.keys.push(key(b,g.turn));g.quiet=to?0:g.quiet+1;
   g.end=verdict(b,g.turn,g.keys,g.quiet);
   return true;
@@ -1945,12 +2019,13 @@ function undo(g,human){
   if(!g.log.some(m=>m.s===human))return;
   do{
     const m=g.log.pop();
+    if(m.pick)exchange(g.secret,m.pick);
     g.b[m.f]=m.from;g.b[m.t]=m.to;g.turn=m.s;g.quiet=m.quiet;g.keys.pop();
     g.end=null;
   }while(g.turn!==human);
 }
 function historyFor(g,who){
-  return g.log.map(m=>({...m,taken:dark(m.to)&&m.s!==who?null:m.taken}));
+  return g.log.map(({pick,...m})=>({...m,taken:dark(m.to)&&m.s!==who?null:m.taken}));
 }
 function observe(g,who){
   const pools={1:stock(),'-1':stock()};
@@ -1961,11 +2036,14 @@ function observe(g,who){
   }
   return {b:g.b.slice(),s:g.turn,pools,keys:g.keys.slice()};
 }
-function saved(g,human,level){
-  return JSON.stringify({secret:g.secret,human,level,steps:g.log.map(({f,t})=>({f,t}))});
+function saved(g,human,level,practice,waiting){
+  const secret=g.secret.slice();
+  for(let i=g.log.length-1;i>=0;i--)if(g.log[i].pick)exchange(secret,g.log[i].pick);
+  const steps=g.log.map(({f,t,pick})=>pick?{f,t,kind:pick.kind,donor:pick.donor}:{f,t});
+  return JSON.stringify({secret,human,level,steps,practice,waiting});
 }
 function restore(data){
-  const {secret,human,level,steps}=JSON.parse(data),g=deal();
+  const {secret,human,level,steps,practice,waiting}=JSON.parse(data),g=deal();
   if(![1,-1].includes(human)||![0,1,2].includes(level)||secret.length!==90)throw Error('存档格式有误');
   for(const s of [1,-1]){
     const counts=stock();
@@ -1977,8 +2055,11 @@ function restore(data){
     });
   }
   g.secret=secret;
-  for(const m of steps)if(!play(g,m))throw Error('棋谱无效');
-  return {g,human,level};
+  for(const m of steps)if(!play(g,m,human,m.kind,m.donor))throw Error('棋谱无效');
+  const prefs={reveal:practice?.reveal===true,loss:practice?.loss===true};
+  const move=waiting&&!g.end&&prefs[g.turn===human?'reveal':'loss']&&choiceSlot(g,human,waiting)>=0
+    &&moves(g.b,g.turn).find(m=>m.f===waiting.f&&m.t===waiting.t);
+  return {g,human,level,practice:prefs,waiting:move||null};
 }
 
 const $=id=>document.getElementById(id);
@@ -1990,14 +2071,15 @@ const icon=id=>'<svg aria-hidden="true"><use href="#'+id+'"/></svg>';
 const storage='jieqi.wasm.it014.v1';
 let g,human=1,level=1,selected=-1,options=[],sound=true,ctx=null,pending=null,timer=null,serial=0,preferred=1;
 let persist=true;
+let practice={reveal:false,loss:false},waiting=null;
 try{
   const data=localStorage.getItem(storage);
-  if(data)({g,human,level}=restore(data));
+  if(data)({g,human,level,practice,waiting}=restore(data));
   sound=localStorage.getItem(storage+'.audio')!=='off';
 }catch{persist=false}
 if(!g)g=deal();
 function save(){
-  try{localStorage.setItem(storage,saved(g,human,level));persist=true}catch{persist=false}
+  try{localStorage.setItem(storage,saved(g,human,level,practice,waiting));persist=true}catch{persist=false}
 }
 function drawGrid(){
   let lines='M60 60L860 60 860 960 60 960Z M360 60L560 260M560 60L360 260M360 760L560 960M560 760L360 960';
@@ -2043,15 +2125,19 @@ function captures(history,s){
 }
 function render(){
   const history=historyFor(g,human),last=history.at(-1);
+  // Only the local player remembers choices they explicitly made.
+  history.forEach((m,i)=>{if(m.s!==human&&g.log[i].pick)m.taken=g.log[i].taken});
   const inCheck=check(g.b,g.turn),my=g.turn===human,active=my&&!g.end;
   const redrawing=history.length!==Number($('log').dataset.length)||!history.length;
   const allowed=options.filter(m=>m.f===selected);
   squares.forEach((el,pos)=>{
     const q=human===1?pos:89-pos,v=g.b[q],can=active&&v*human>0,target=allowed.some(m=>m.t===q);
     el.className=['cell',can?'active':'',v?'occupied':'',q===selected?'selected':'',target?'target':'',
-      last&&(q===last.f||q===last.t)?'last':'',inCheck&&v===g.turn*K?'danger':''].join(' ');
+      !waiting&&last&&(q===last.f||q===last.t)?'last':'',inCheck&&v===g.turn*K?'danger':'',
+      waiting&&q===waiting.f?'pickFrom':'',waiting&&q===waiting.t?'pickTo':''].join(' ');
     const name=coord(q)+' '+(v?color(Math.sign(v))+'方'+(dark(v)?titleOf(v)+'位暗子':titleOf(v)):'空位')+(target?' 可走':'');
-    el.setAttribute('aria-label',name);el.title=name;el.tabIndex=can||target?0:-1;
+    const resume=waiting&&q===waiting.t;
+    el.setAttribute('aria-label',name+(resume?' 继续选子':''));el.title=name;el.tabIndex=can||target||resume?0:-1;
     if(el.dataset.v!==String(v)){
       el.dataset.v=v;
       el.innerHTML=v?'<span class="piece '+(v>0?'red':'black')+(dark(v)?' down">'+icon('knot'):' up">'+titleOf(v))+'</span>':'';
@@ -2072,6 +2158,12 @@ function render(){
     hint=(last.s===human?'你':'AI')+' 刚走了 '+coord(last.f)+' → '+coord(last.t)+(dark(last.from)?'，揭出'+titleOf(last.reveal):'')+(last.to?'，吃掉'+(last.taken===null?'暗子':titleOf(last.taken)):'')+'。';
   }else if(!my)hint='红方先行，棋盘已转到你的视角。';
   $('tip').textContent=hint;
+  $('resumePick').hidden=!waiting||my;
+  $('loss').disabled=!!waiting&&!my;
+  if(waiting){
+    $('turn').textContent=my?'请选择揭子':'等待选子';
+    $('tip').textContent=coord(waiting.f)+' → '+coord(waiting.t)+(my?' · 等待选子':' · 点方框内的暗子继续选子。');
+  }
   $('undo').disabled=!history.some(m=>m.s===human);
   $('mine').innerHTML=captures(history,human);$('theirs').innerHTML=captures(history,-human);
   $('count').textContent=history.length+' 步';
@@ -2099,22 +2191,72 @@ function tap(capture){
   }catch{}
 }
 function select(i){
+  if(waiting){if(i===waiting.t)showPicker();return}
   if(g.end||g.turn!==human)return;
   if(g.b[i]*human>0){selected=selected===i?-1:i;render();return}
   const move=options.find(m=>m.f===selected&&m.t===i);
   if(move)commit(move);else {selected=-1;render()}
 }
 function commit(move){
-  if(!play(g,move))return;
+  if(waiting)return;
+  if(practice[g.turn===human?'reveal':'loss']&&choiceSlot(g,human,move)>=0){
+    waiting={f:move.f,t:move.t};
+    refresh();
+    return;
+  }
+  finishMove(move,0);
+}
+function finishMove(move,kind){
+  if(!play(g,move,human,kind))return;
+  waiting=null;
+  if($('picker').open)$('picker').close();
   tap(!!g.log.at(-1).to);refresh();
 }
+function showPicker(){
+  if(!waiting||document.querySelector('dialog[open]'))return;
+  const {f,t}=waiting,my=g.turn===human,slot=my?f:t;
+  const pool=remaining(g,human);
+  $('pickTitle').textContent=my?'这一步揭出什么？':'AI 吃掉了你的哪枚暗子？';
+  $('pickHint').textContent=(my?'你走 ':'AI 已选定 ')+coord(f)+' → '+coord(t)+' · '+color(human)+'方'+titleOf(g.b[slot])+'位暗子';
+  $('pieces').replaceChildren();
+  for(const kind of [R,N,C,A,E,P]){
+    const n=pool[kind].length,btn=document.createElement('button');
+    btn.dataset.kind=kind;btn.disabled=!n;
+    btn.innerHTML='<span class="piece up '+(human>0?'red':'black')+'">'+titleOf(human*kind)+'</span><small>'+(n?'剩 '+n+' 枚':'已用完')+'</small>';
+    btn.onclick=()=>finishMove(waiting,kind);
+    $('pieces').append(btn);
+  }
+  $('backMove').hidden=!my;
+  $('peek').hidden=my;
+  $('picker').showModal();
+}
+$('peek').onclick=()=>{
+  $('picker').close();
+  $('board').scrollIntoView({block:'nearest'});
+};
+$('resumePick').onclick=showPicker;
+$('backMove').onclick=()=>{
+  if(!waiting||g.turn!==human)return;
+  selected=waiting.f;waiting=null;$('picker').close();save();render();
+};
+$('randomPick').onclick=()=>finishMove(waiting,0);
+$('picker').oncancel=e=>{e.preventDefault();if(g.turn===human)$('backMove').click()};
+for(const id of ['rules','setup'])$(id).addEventListener('close',showPicker);
+function syncPractice(){
+  for(const key of ['reveal','loss'])$(key).checked=practice[key];
+}
+syncPractice();
+for(const key of ['reveal','loss'])$(key).onchange=()=>{
+  practice[key]=$(key).checked;save();render();
+};
 function cancel(){
   serial++;clearTimeout(timer);pending?.terminate();pending=null;
 }
 function refresh(){ $('retry').hidden=true;$('progress').hidden=true;$('stats').textContent='本机运算';$('stats').title='';
   cancel();selected=-1;options=g.end?[]:moves(g.b,g.turn);
   save();render();
-  if(!g.end&&g.turn!==human)reply();
+  if(waiting)showPicker();
+  else if(!g.end&&g.turn!==human)reply();
 }
 // jqe uses uppercase for red. Never send the deal, raw captures, or save data.
 function engineHistory(game,observer){
@@ -2176,11 +2318,15 @@ function setColor(s){
 });
 [...$('colors').children].forEach((el,i)=>el.onclick=()=>setColor(i?-1:1));
 $('new').onclick=()=>{
+  $('newReveal').checked=practice.reveal;$('newLoss').checked=practice.loss;
   setColor(human);$('warning').textContent=g.log.length&&!g.end?'开始后将替换当前对局，重新洗牌。':'选择执子颜色，每局独立洗牌。';
   $('setup').showModal();
 };
-$('start').onclick=()=>{unlock();human=preferred;g=deal();$('setup').close();refresh()};
-$('undo').onclick=()=>{undo(g,human);refresh()};
+$('start').onclick=()=>{
+  practice={reveal:$('newReveal').checked,loss:$('newLoss').checked};syncPractice();
+  unlock();human=preferred;waiting=null;g=deal();$('setup').close();refresh();
+};
+$('undo').onclick=()=>{waiting=null;undo(g,human);refresh()};
 $('audio').onclick=()=>{sound=!sound;unlock();tap(false);try{localStorage.setItem(storage+'.audio',sound?'on':'off')}catch{}render()};
 $('help').onclick=()=>$('rules').showModal();
 document.querySelectorAll('.close,.closeRule').forEach(el=>el.onclick=()=>el.closest('dialog').close());
