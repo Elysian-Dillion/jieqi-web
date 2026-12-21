@@ -1767,7 +1767,7 @@ obstacle to adoption, that text has been removed.
     <label><input type="checkbox" id="newAiReveal">指定 AI 揭子</label>
     <label><input type="checkbox" id="newLoss">指定被吃暗子</label>
   </div>
-  <p>选子时会显示对应一方的暗子余量。全部关闭时，按随机洗牌结果对弈。</p>
+  <p>开启「指定 AI 揭子」后，你吃到的 AI 暗子记为「？」，不扣减具体棋种。全部关闭时按随机洗牌结果对弈。</p>
   <button class="primary" id="start">开始对弈</button>
 </dialog>
 <dialog id="picker" aria-labelledby="pickTitle" aria-describedby="pickHint">
@@ -1791,7 +1791,8 @@ obstacle to adoption, that text has been removed.
   <h3>自由练习</h3>
   <p>开启「自选揭子」，走自己的暗子时可决定揭出什么。开启「指定被吃暗子」，AI 选定走法后，你可决定它吃掉了你的哪枚暗子。指定的结果会记入棋谱，选择「本次随机」则按原洗牌结果处理。</p>
   <p>开启「指定 AI 揭子」，AI 选定暗子的走法后，由你决定它翻出什么。若这步还需指定被吃暗子，先选 AI 的棋子，再选你的棋子。两次都能单独选「本次随机」。</p>
-  <p>双方的暗子分开计数。选子时可查看对应一方的实际余量，可能据此推断此前被吃的暗子。悔棋会恢复余量。调整开关只影响之后的走法。</p>
+  <p>开启「指定 AI 揭子」期间，你吃掉的 AI 暗子记为「？」，身份未定。比如 AI 还没揭过车，你暗吃一枚后，它仍有机会揭出两辆车。面板中的「最多」表示每种棋子各自还能揭出的上限。</p>
+  <p>双方的暗子分开计数。已揭明或已知身份的棋子会扣除。查看己方余量可能透露此前被吃的暗子。悔棋会恢复余量，调整开关只影响之后的走法。</p>
   <h3>胜负与和棋</h3>
   <p>将帅不得照面，受将必须应将。将死或困毙对方即获胜。本版同一局面含行棋方出现三次，或连续 80 步（40 回合）未吃子，判和。未单独判罚长将、长捉。</p>
   <h3>人机练习</h3>
@@ -1982,7 +1983,7 @@ function deal(random=Math.random){
   }
   return {b,secret,turn:1,log:[],keys:[key(b,1)],quiet:0,end:null};
 }
-// A practice choice exchanges identities only between still-covered friendly pieces.
+// Only a live covered piece can be the target of a practice choice.
 function choiceSlot(g,side,{f,t}){
   const i=g.turn===side?f:t;
   return dark(g.b[i])&&g.b[i]*side>0?i:-1;
@@ -1995,6 +1996,11 @@ function promptFor(g,human,move,prefs){
 function remaining(g,side){
   const byType=Array.from({length:8},()=>[]);
   g.b.forEach((v,i)=>{if(dark(v)&&v*side>0)byType[role(g.secret[i])].push(i)});
+  // Covered pieces never moved. An unresolved capture keeps its original slot
+  // in the same pool even when a visible piece now occupies that square.
+  for(const m of g.log){
+    if(m.taken===null&&m.s===-side)byType[role(g.secret[m.t])].push(m.t);
+  }
   return byType;
 }
 function exchange(secret,{slot,donor}){
@@ -2009,7 +2015,7 @@ function planPick(g,side,move,kind,donor){
   donor??=pool.includes(slot)?slot:pool[Math.floor(Math.random()*pool.length)];
   return pool.includes(donor)?{slot,donor,kind}:null;
 }
-function play(g,{f,t},human=0,{kind,donor,aiKind,aiDonor}={}){
+function play(g,{f,t},human=0,{kind,donor,aiKind,aiDonor,deferCapture}={}){
   const {b,turn:s}=g;
   if(g.end||!moves(b,s).some(m=>m.f===f&&m.t===t))return false;
   // Validate both sides before changing either deal. An AI reveal is never a human capture.
@@ -2020,7 +2026,9 @@ function play(g,{f,t},human=0,{kind,donor,aiKind,aiDonor}={}){
   if(aiPick)exchange(g.secret,aiPick);
   const from=b[f],to=b[t],reveal=dark(from)?g.secret[f]:from;
   b[t]=reveal;b[f]=0;
-  g.log.push({s,f,t,from,to,reveal,taken:dark(to)?g.secret[t]:to,quiet:g.quiet,check:check(b,-s)});
+  const unresolved=deferCapture===true&&s===human&&dark(to);
+  const taken=unresolved?null:dark(to)?g.secret[t]:to;
+  g.log.push({s,f,t,from,to,reveal,taken,quiet:g.quiet,check:check(b,-s)});
   if(pick)g.log.at(-1).pick=pick;
   if(aiPick)g.log.at(-1).aiPick=aiPick;
   g.turn=-s;g.keys.push(key(b,g.turn));g.quiet=to?0:g.quiet+1;
@@ -2047,16 +2055,16 @@ function observe(g,who){
   const pools={1:stock(),'-1':stock()};
   for(const m of historyFor(g,who)){
     if(dark(m.from))pools[m.s][role(m.reveal)]--;
-    // My covered losses remain in my uncertainty pool. I know my blind captures.
-    if(dark(m.to)&&m.s===who)pools[-who][role(m.taken)]--;
+    // Only a known capture removes a specific identity from the pool.
+    if(dark(m.to)&&m.taken!==null)pools[-m.s][role(m.taken)]--;
   }
   return {b:g.b.slice(),s:g.turn,pools,keys:g.keys.slice()};
 }
 function saved(g,human,level,practice,waiting){
   const secret=g.secret.slice();
   for(let i=g.log.length-1;i>=0;i--)reversePicks(secret,g.log[i]);
-  const steps=g.log.map(({f,t,pick,aiPick})=>({f,t,kind:pick?.kind,donor:pick?.donor,
-    aiKind:aiPick?.kind,aiDonor:aiPick?.donor}));
+  const steps=g.log.map(({f,t,pick,aiPick,taken})=>({f,t,kind:pick?.kind,donor:pick?.donor,
+    aiKind:aiPick?.kind,aiDonor:aiPick?.donor,deferCapture:taken===null||undefined}));
   return JSON.stringify({secret,human,level,steps,practice,waiting});
 }
 function restore(data){
@@ -2241,7 +2249,7 @@ function choosePiece(kind){
   }else finishMove(waiting,kind);
 }
 function finishMove(move,kind){
-  if(!play(g,move,human,{kind,aiKind:move.aiKind}))return;
+  if(!play(g,move,human,{kind,aiKind:move.aiKind,deferCapture:practice.aiReveal}))return;
   waiting=null;
   if($('picker').open)$('picker').close();
   tap(!!g.log.at(-1).to);refresh();
@@ -2252,15 +2260,19 @@ function showPicker(){
   const prompt=promptFor(g,human,waiting,practice);
   const side=prompt==='aiReveal'?-human:human,slot=prompt==='loss'?t:f;
   const pool=remaining(g,side);
+  const live=g.b.filter(v=>v*side>0&&dark(v)).length;
+  const unknown=pool.flat().length-live;
   $('pickTitle').textContent={reveal:'这一步揭出什么？',aiReveal:'AI 这一步揭出什么？',loss:'AI 吃掉了你的哪枚暗子？'}[prompt];
   let hint=(my?'你走 ':'AI 已选定 ')+coord(f)+' → '+coord(t)+' · '+color(side)+'方'+titleOf(g.b[slot])+'位暗子';
+  if(unknown)hint+='。盘上还有 '+live+' 枚暗子，已暗吃的 '+unknown+' 枚身份未定。';
   if(aiKind!==undefined)hint+=' · AI 揭子已选'+(aiKind?titleOf(-human*aiKind):'随机');
   $('pickHint').textContent=hint;
   $('pieces').replaceChildren();
   for(const kind of [R,N,C,A,E,P]){
     const n=pool[kind].length,btn=document.createElement('button');
     btn.dataset.kind=kind;btn.disabled=!n;
-    btn.innerHTML='<span class="piece up '+(side>0?'red':'black')+'">'+titleOf(side*kind)+'</span><small>'+(n?'剩 '+n+' 枚':'已用完')+'</small>';
+    const count=unknown?'最多 '+Math.min(n,live)+' 枚':'剩 '+n+' 枚';
+    btn.innerHTML='<span class="piece up '+(side>0?'red':'black')+'">'+titleOf(side*kind)+'</span><small>'+(n?count:'已用完')+'</small>';
     btn.onclick=()=>choosePiece(kind);
     $('pieces').append(btn);
   }
